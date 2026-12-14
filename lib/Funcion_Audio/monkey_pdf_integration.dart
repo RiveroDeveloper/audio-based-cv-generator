@@ -1091,6 +1091,7 @@ class MonkeyPDFIntegration {
 /// Widget para mostrar un botón que genera un PDF del CV
 class GeneratePDFButton extends StatelessWidget {
   final Map<String, dynamic> cvData;
+  final Map<String, dynamic> Function()? getCvData;
   final VoidCallback? onGenerating;
   final Function(String pdfUrl)? onGenerated;
   final Function(String error)? onError;
@@ -1098,6 +1099,7 @@ class GeneratePDFButton extends StatelessWidget {
   const GeneratePDFButton({
     super.key,
     required this.cvData,
+    this.getCvData,
     this.onGenerating,
     this.onGenerated,
     this.onError,
@@ -1108,8 +1110,10 @@ class GeneratePDFButton extends StatelessWidget {
     return ElevatedButton(
       onPressed: () async {
         try {
+          final effectiveData = getCvData != null ? getCvData!() : cvData;
+
           // Verificar si hay datos suficientes para generar el PDF
-          if (cvData.isEmpty) {
+          if (effectiveData.isEmpty) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
@@ -1122,8 +1126,8 @@ class GeneratePDFButton extends StatelessWidget {
             return;
           }
 
-          print("Generando PDF con ${cvData.length} campos de datos");
-          print("Datos: ${cvData.keys.join(', ')}");
+          print("Generando PDF con ${effectiveData.length} campos de datos");
+          print("Datos: ${effectiveData.keys.join(', ')}");
 
           // Notificar que se está generando el PDF
           onGenerating?.call();
@@ -1155,7 +1159,7 @@ class GeneratePDFButton extends StatelessWidget {
           }
 
           // Agregar todos los campos esenciales
-          cvData.forEach((key, value) {
+          effectiveData.forEach((key, value) {
             addSafely(key, value);
           });
 
