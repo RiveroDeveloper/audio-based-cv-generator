@@ -516,40 +516,7 @@ class _CVGeneratorState extends State<CVGenerator> {
 
             final Uint8List audioBytes = await completer.future;
 
-            setState(() {
-              _processingStatus =
-                  'Uploading to Supabase ($processedSections/$totalSections)...';
-            });
-
-            // Nombre único para este archivo de audio
-            final fileName =
-                'cv_${cvId}_${section.id}_${now.millisecondsSinceEpoch}.webm';
-
-            print("Bytes de audio obtenidos: ${audioBytes.length} bytes");
-            print("Subiendo audio a Supabase como: $fileName");
-
-            // Subir a Supabase (requiere Storage RLS: audios_upload_authenticated)
-            final response = await supabase.storage
-                .from('audios')
-                .uploadBinary(
-                  fileName,
-                  audioBytes,
-                  fileOptions: const FileOptions(contentType: 'audio/webm'),
-                );
-
-            print("Respuesta de Supabase al subir: $response");
-
-            // URL pública (bucket público)
-            final audioUrl = supabase.storage
-                .from('audios')
-                .getPublicUrl(fileName);
-
-            sectionAudios[section.id] = audioUrl;
-            urlsPorSeccion[section.title] = audioUrl;
-
-            print("URL pública del audio de ${section.title}: $audioUrl");
-
-            // Transcribir usando AssemblyAI
+            // Transcribir primero con ElevenLabs (no depende de Supabase Storage)
             setState(() {
               _processingStatus =
                   'Transcribing ($processedSections/$totalSections): ${section.title}';
@@ -565,6 +532,41 @@ class _CVGeneratorState extends State<CVGenerator> {
               transcripcionesPorSeccion[section.title] =
                   "Transcription error: $e";
               // Continuar con el proceso a pesar del error
+            }
+
+            // Subir a Supabase Storage de forma no bloqueante (respaldo opcional)
+            try {
+              setState(() {
+                _processingStatus =
+                    'Backing up audio ($processedSections/$totalSections)...';
+              });
+
+              final fileName =
+                  'cv_${cvId}_${section.id}_${now.millisecondsSinceEpoch}.webm';
+
+              print("Bytes de audio obtenidos: ${audioBytes.length} bytes");
+              print("Subiendo audio a Supabase como: $fileName");
+
+              final response = await supabase.storage
+                  .from('audios')
+                  .uploadBinary(
+                    fileName,
+                    audioBytes,
+                    fileOptions: const FileOptions(contentType: 'audio/webm'),
+                  );
+
+              print("Respuesta de Supabase al subir: $response");
+
+              final audioUrl = supabase.storage
+                  .from('audios')
+                  .getPublicUrl(fileName);
+
+              sectionAudios[section.id] = audioUrl;
+              urlsPorSeccion[section.title] = audioUrl;
+
+              print("URL pública del audio de ${section.title}: $audioUrl");
+            } catch (storageErr) {
+              print("Supabase Storage unavailable (continuing locally): $storageErr");
             }
           } catch (e) {
             print("Error procesando audio de ${section.title}: $e");
