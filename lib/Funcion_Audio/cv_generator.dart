@@ -658,59 +658,61 @@ class _CVGeneratorState extends State<CVGenerator> {
           }),
         };
 
-        print("Guardando registro combinado en la base de datos");
-
-        // Guardar el registro combinado en la base de datos y obtener el ID
-        final insertResponse = await supabase
-            .from('audio_transcrito')
-            .insert(audioRecord)
-            .select('id');
-
-        print("Información guardada correctamente en la base de datos");
-
-        // Obtener el ID del registro recién creado
-        if (insertResponse.isNotEmpty) {
-          _recordId = insertResponse[0]['id'].toString();
-          print("ID del registro: $_recordId");
-        } else {
-          print("No se pudo obtener el ID del registro");
-        }
-
-        // Cargar la información extraída por la IA para editar
+        // Cargar la información extraída por la IA para editar ANTES de intentar guardar en BD
         print("📝 [FORMULARIO] Cargando información analizada al formulario...");
         print("📝 [FORMULARIO] Campos recibidos: ${analyzedTranscription.keys.join(', ')}");
-        print("📝 [FORMULARIO] Campos con datos: ${analyzedTranscription.entries.where((e) => e.value.toString().isNotEmpty).map((e) => '${e.key}=${e.value.toString().substring(0, e.value.toString().length > 20 ? 20 : e.value.toString().length)}...').join(', ')}");
-        
+
         _editableInfo = Map<String, dynamic>.from(analyzedTranscription);
         _asegurarTiposDeDatos();
-        
+
         print("✅ [FORMULARIO] _editableInfo actualizado con ${_editableInfo.length} campos");
 
-        // Si hubo errores, avisar al usuario
-        final hasUploadErrors = transcripcionesPorSeccion.values
-            .any((t) => t.toLowerCase().contains('upload error'));
+        // Intentar guardar en Supabase sin bloquear el flujo si la BD no está disponible
+        bool dbSaved = false;
+        try {
+          print("Guardando registro combinado en la base de datos");
+
+          final insertResponse = await supabase
+              .from('audio_transcrito')
+              .insert(audioRecord)
+              .select('id');
+
+          print("Información guardada correctamente en la base de datos");
+
+          if (insertResponse.isNotEmpty) {
+            _recordId = insertResponse[0]['id'].toString();
+            print("ID del registro: $_recordId");
+          } else {
+            print("No se pudo obtener el ID del registro");
+          }
+          dbSaved = true;
+        } catch (dbErr) {
+          print("Supabase DB unavailable (continuing in local mode): $dbErr");
+        }
+
+        // Si hubo errores de transcripción, avisar al usuario
         final hasTranscriptionErrors = transcripcionesPorSeccion.values
             .any((t) => t.toLowerCase().contains('transcription error'));
-        if (hasUploadErrors && mounted) {
+        if (hasTranscriptionErrors && mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'Upload failed. Check Storage policies (supabase/storage_policies.sql).',
-                style: GoogleFonts.poppins(),
-              ),
-              backgroundColor: Colors.red,
-              duration: Duration(seconds: 6),
-            ),
-          );
-        } else if (hasTranscriptionErrors && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Transcription failed. Fill the form manually or check Edge Function config.',
+                'Some audio transcriptions failed. You can still edit the form manually.',
                 style: GoogleFonts.poppins(),
               ),
               backgroundColor: Colors.orange,
               duration: Duration(seconds: 5),
+            ),
+          );
+        } else if (!dbSaved && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Audio processed locally. Cloud backup is unavailable, but you can edit and download your PDF.',
+                style: GoogleFonts.poppins(),
+              ),
+              backgroundColor: Colors.blueGrey,
+              duration: Duration(seconds: 4),
             ),
           );
         }
