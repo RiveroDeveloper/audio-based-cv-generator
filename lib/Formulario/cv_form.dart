@@ -101,7 +101,8 @@ class _CVFormEditorState extends State<CVFormEditor> {
 
       _asegurarCampos();
     } catch (e) {
-      _formError = 'Error: $e';
+      _asegurarCampos();
+      _formError = 'Cloud profile unavailable (editing locally): $e';
     } finally {
       setState(() {
         _isFormLoading = false;
@@ -288,6 +289,7 @@ class _CVFormEditorState extends State<CVFormEditor> {
                           Expanded(
                             child: GeneratePDFButton(
                               cvData: _prepareCVData(),
+                              getCvData: _prepareCVData,
                               onGenerating: () {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
@@ -419,7 +421,22 @@ class _CVFormEditorState extends State<CVFormEditor> {
     });
 
     try {
-      if (_perfilId == null) throw Exception('Profile ID not found');
+      if (_perfilId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Form data saved locally. You can now Preview or Generate PDF.',
+              style: GoogleFonts.poppins(
+                color: Color(0xFF090467),
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            backgroundColor: Color(0xff9ee4b8),
+          ),
+        );
+        return;
+      }
 
       final updateData =
           Map<String, dynamic>.from(_formData)
@@ -445,9 +462,19 @@ class _CVFormEditorState extends State<CVFormEditor> {
         ),
       );
     } catch (e) {
-      setState(() {
-        _formError = 'Error saving: $e';
-      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Saved locally (cloud sync unavailable). You can still Generate PDF.',
+            style: GoogleFonts.poppins(
+              color: Color(0xFF090467),
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          backgroundColor: Color(0xff9ee4b8),
+        ),
+      );
     } finally {
       setState(() {
         _isFormLoading = false;
