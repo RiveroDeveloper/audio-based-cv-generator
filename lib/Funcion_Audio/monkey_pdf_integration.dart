@@ -328,120 +328,99 @@ class MonkeyPDFIntegration {
                 }
               });
               
-              // Guardar dimensiones originales
+              // Guardar dimensiones y scroll originales para capturar todo el CV sin recortes
               var origWidth = contentContainer.style.width;
               var origHeight = contentContainer.style.height;
+              var origMaxHeight = contentContainer.style.maxHeight;
+              var origOverflowY = contentContainer.style.overflowY;
               
-              // Fijar tamaño para mejorar la calidad
+              // Expandir contenedor para capturar todo el contenido completo
               contentContainer.style.width = "800px";
+              contentContainer.style.height = "auto";
+              contentContainer.style.maxHeight = "none";
+              contentContainer.style.overflowY = "visible";
+
+              function restoreContainerStyles() {
+                contentContainer.style.width = origWidth;
+                contentContainer.style.height = origHeight;
+                contentContainer.style.maxHeight = origMaxHeight;
+                contentContainer.style.overflowY = origOverflowY;
+              }
               
               try {
-                // Crear un nuevo canvas simple con dimensiones seguras
-                var canvas = document.createElement('canvas');
-                
-                // Dimensiones generosas para el canvas
-                canvas.width = 1600; // Doble de 800px para mejor calidad
-                canvas.height = 2200; // Aproximadamente proporción A4
-                
-                var ctx = canvas.getContext('2d');
-                ctx.fillStyle = '#FFFFFF';
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
-                
                 console.log("Iniciando renderizado con html2canvas...");
-                console.log("Contenedor dimensiones: " + contentContainer.offsetWidth + "x" + contentContainer.offsetHeight);
+                console.log("Contenedor dimensiones: " + contentContainer.scrollWidth + "x" + contentContainer.scrollHeight);
                 
-                // Usar html2canvas con opciones simplificadas y valores seguros
+                // allowTaint debe ser false para poder exportar canvas.toDataURL() sin SecurityError
                 html2canvas(contentContainer, {
-                  canvas: canvas,
                   scale: 2,
                   useCORS: true,
-                  allowTaint: true,
+                  allowTaint: false,
                   backgroundColor: '#FFFFFF',
-                  logging: true,
-                  width: contentContainer.offsetWidth || 800,
-                  height: contentContainer.offsetHeight || 1100,
+                  logging: false,
+                  windowWidth: 800,
                   onclone: function(clonedDoc) {
-                    console.log("Documento clonado correctamente");
-                    // Asegurar que el contenedor clonado tenga dimensiones correctas
-                    var clonedContainer = clonedDoc.querySelector(selectors[0]);
+                    var clonedContainer = clonedDoc.querySelector(selectors[0]) || clonedDoc.querySelector("#cv-preview-container > div:nth-child(2)");
                     if (clonedContainer) {
                       clonedContainer.style.width = "800px";
                       clonedContainer.style.height = "auto";
+                      clonedContainer.style.maxHeight = "none";
+                      clonedContainer.style.overflowY = "visible";
                     }
-                    
-                    // Asegurar que la fuente se cargue en el documento clonado
-                    var linkElement = document.createElement('link');
-                    linkElement.rel = 'stylesheet';
-                    linkElement.href = 'https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&family=Poppins:wght@400;500;600;700&display=swap';
-                    clonedDoc.head.appendChild(linkElement);
                   }
                 }).then(function(canvas) {
                   try {
                     console.log("Canvas generado correctamente: " + canvas.width + "x" + canvas.height);
                     
-                    // Crear un PDF simple sin múltiples páginas
-                    var pdf = new jspdf.jsPDF({
+                    var jsPDFCtor = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : window.jsPDF;
+                    if (!jsPDFCtor) {
+                      throw new Error("jsPDF no está disponible");
+                    }
+
+                    var pdf = new jsPDFCtor({
                       orientation: 'portrait',
                       unit: 'mm',
                       format: 'a4',
                       putOnlyUsedFonts: true
                     });
                     
-                    // Dimensiones A4
                     var pageWidth = 210;
                     var pageHeight = 297;
+                    var imgWidth = pageWidth;
+                    var imgHeight = (canvas.height * imgWidth) / canvas.width;
                     
-                    // Obtener la URL de la imagen de forma segura
-                    var imgData;
-                    try {
-                      imgData = canvas.toDataURL('image/jpeg', 0.95);
-                      console.log("Imagen generada correctamente");
-                    } catch (e) {
-                      console.error("Error al generar la imagen:", e);
-                      alert("Error al generar la imagen. Intente de nuevo. Detalles: " + e.message);
-                      return;
+                    var imgData = canvas.toDataURL('image/jpeg', 0.95);
+                    
+                    // Soporte multipágina A4 si el CV supera una página
+                    var heightLeft = imgHeight;
+                    var position = 0;
+                    pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+                    heightLeft -= pageHeight;
+                    
+                    while (heightLeft > 2) {
+                      position = heightLeft - imgHeight;
+                      pdf.addPage();
+                      pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+                      heightLeft -= pageHeight;
                     }
                     
-                    // Agregar imagen simple sin cálculos complejos
-                    pdf.addImage(
-                      imgData, 
-                      'JPEG', 
-                      0, // X position
-                      0, // Y position
-                      pageWidth, // Width in mm
-                      pageHeight // Height in mm (recortar lo que no quepa)
-                    );
-                    
-                    // Guardar PDF con nombre mejorado
                     pdf.save('curriculum_vitae.pdf');
                     console.log("PDF generado correctamente");
-                    
-                    // Restaurar dimensiones originales
-                    contentContainer.style.width = origWidth;
-                    contentContainer.style.height = origHeight;
+                    restoreContainerStyles();
                   } catch(err) {
                     alert("Error al crear PDF: " + err.message);
                     console.error("Error al crear PDF:", err);
-                    
-                    // Restaurar dimensiones originales en caso de error
-                    contentContainer.style.width = origWidth;
-                    contentContainer.style.height = origHeight;
+                    restoreContainerStyles();
                   }
                 }).catch(function(err) {
                   alert("Error al generar imagen: " + err.message);
                   console.error("Error al generar imagen:", err);
-                  
-                  // Restaurar dimensiones originales en caso de error
-                  contentContainer.style.width = origWidth;
-                  contentContainer.style.height = origHeight;
+                  restoreContainerStyles();
                 });
               } catch (canvasErr) {
                 alert("Error al preparar el canvas: " + canvasErr.message);
                 console.error("Error al preparar el canvas:", canvasErr);
-                
-                // Restaurar dimensiones originales en caso de error
-                contentContainer.style.width = origWidth;
-                contentContainer.style.height = origHeight;
+                restoreContainerStyles();
               }
             } catch(err) {
               alert("Error general: " + err.message);
@@ -469,8 +448,7 @@ class MonkeyPDFIntegration {
 
       // Verificar si las librerías ya están cargadas
       if (js.context.hasProperty('html2canvas') &&
-          js.context.hasProperty('jspdf') &&
-          js.context.hasProperty('domtoimage')) {
+          js.context.hasProperty('jspdf')) {
         print("Todas las librerías ya están cargadas");
         callback();
         return;
@@ -478,7 +456,7 @@ class MonkeyPDFIntegration {
 
       // Contador para controlar cuando todas las librerías estén cargadas
       var loadedLibraries = 0;
-      var requiredLibraries = 3; // html2canvas, jspdf, domtoimage
+      var requiredLibraries = 2; // html2canvas y jspdf
 
       // Función para verificar si todas las librerías están cargadas
       void checkAllLoaded() {
@@ -488,33 +466,6 @@ class MonkeyPDFIntegration {
           print("Todas las librerías cargadas correctamente");
           callback();
         }
-      }
-
-      // Cargar domtoimage (nueva librería)
-      if (!js.context.hasProperty('domtoimage')) {
-        print("Cargando dom-to-image...");
-        final domtoImageScript =
-            html.ScriptElement()
-              ..src =
-                  'https://cdnjs.cloudflare.com/ajax/libs/dom-to-image/2.6.0/dom-to-image.min.js'
-              ..type = 'text/javascript'
-              ..id = 'domtoimage-script'; // Añadir ID para checkeo
-
-        domtoImageScript.onLoad.listen((event) {
-          print("dom-to-image cargado");
-          checkAllLoaded();
-        });
-
-        domtoImageScript.onError.listen((event) {
-          print("Error al cargar dom-to-image");
-          // Continuar de todos modos
-          checkAllLoaded();
-        });
-
-        html.document.head!.append(domtoImageScript);
-      } else {
-        print("dom-to-image ya cargado");
-        checkAllLoaded();
       }
 
       // Cargar html2canvas
