@@ -1942,30 +1942,21 @@ CRITICAL RULES:
       final schemaOrgData = _convertToSchemaOrgFormat(infoParaGuardar);
       print("DEPURANDO: Formato Schema.org: $schemaOrgData");
 
-      // Actualizar el registro en la base de datos
-      try {
-        // Asegurar que el JSON se codifica correctamente con UTF-8
-        final jsonString = json.encode(infoParaGuardar);
-        final schemaJsonString = json.encode(schemaOrgData);
+      // Actualizar el registro en la base de datos si hay conexión y _recordId
+      if (_recordId.isNotEmpty) {
+        try {
+          await supabase
+              .from('audio_transcrito')
+              .update({
+                'informacion_organizada_usuario': infoParaGuardar,
+                'esquema_json': schemaOrgData,
+              })
+              .eq('id', _recordId);
 
-        // Verificar que no haya caracteres malformados
-        print("DEPURANDO: Verificando JSON codificado: $jsonString");
-        print(
-          "DEPURANDO: Verificando JSON Schema codificado: $schemaJsonString",
-        );
-
-        await supabase
-            .from('audio_transcrito')
-            .update({
-              'informacion_organizada_usuario': infoParaGuardar,
-              'esquema_json': schemaOrgData,
-            })
-            .eq('id', _recordId);
-
-        print("DEPURANDO: Actualización en base de datos completada");
-      } catch (dbError) {
-        print("DEPURANDO: Error en la base de datos: $dbError");
-        rethrow;
+          print("DEPURANDO: Actualización en base de datos completada");
+        } catch (dbError) {
+          print("DEPURANDO: Base de datos no disponible, guardando solo localmente: $dbError");
+        }
       }
 
       setState(() {
